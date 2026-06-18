@@ -40,7 +40,11 @@ EMSCRIPTEN_BINDINGS(flightdyn) {
         .field("vertical_speed_fpm",            &fd::FlightOutputs::vertical_speed_fpm)
         .field("fpa_deg",                       &fd::FlightOutputs::fpa_deg)
         .field("headwind_kt",                   &fd::FlightOutputs::headwind_kt)
-        .field("crosswind_kt",                  &fd::FlightOutputs::crosswind_kt);
+        .field("crosswind_kt",                  &fd::FlightOutputs::crosswind_kt)
+        .field("qw", &fd::FlightOutputs::qw)
+        .field("qx", &fd::FlightOutputs::qx)
+        .field("qy", &fd::FlightOutputs::qy)
+        .field("qz", &fd::FlightOutputs::qz);
 
     function("solve", &fd::solve);
 }

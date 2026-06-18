@@ -49,6 +49,11 @@ struct FlightOutputs {
     // Attitude
     double dcm[9]{};   // row-major body->NED
     double quat[4]{};  // w, x, y, z
+    // Attitude quaternion as scalars (embind value_object can't bind raw arrays).
+    double qw{0.0};
+    double qx{0.0};
+    double qy{0.0};
+    double qz{0.0};
 };
 
 inline FlightOutputs solve(const FlightInputs& in) noexcept {
@@ -88,6 +93,7 @@ inline FlightOutputs solve(const FlightInputs& in) noexcept {
     for (int r = 0; r < 3; ++r)
         for (int c = 0; c < 3; ++c) out.dcm[r * 3 + c] = R(r, c);
     out.quat[0] = q.w; out.quat[1] = q.x; out.quat[2] = q.y; out.quat[3] = q.z;
+    out.qw = q.w; out.qx = q.x; out.qy = q.y; out.qz = q.z;
     return out;
 }
 
