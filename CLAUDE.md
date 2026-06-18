@@ -8,7 +8,12 @@ Header-only C++17 flight-dynamics core (`namespace fd`): strongly-typed units, I
 atmosphere, subsonic compressible airspeed, attitude, wind triangle — plus an
 embind WASM module and a dependency-free native console example. No heap, no
 exceptions in the core, constexpr-friendly, portable to bare metal (STM32).
-Scope is library + WASM + console example only; three.js / UI is out of scope.
+
+The **core** (`include/`, `bindings/`, `examples/`, `tests/`) is library + WASM +
+console only — no UI belongs there. A standalone three.js **viewer** lives in `web/`
+and *consumes* the WASM `solve()`; it is a thin render/input layer with no physics of
+its own (see "Web viewer" below). Note: `README.md` still says "three.js / UI is out
+of scope" — that describes the core's scope, not the repo; the viewer is real.
 
 ## Commands
 
@@ -78,6 +83,22 @@ units.hpp → navigation.hpp
   `validate.cpp` / `Navigation.*` tests pin these signs.
 - **embind limitation:** value-objects can't bind raw C arrays, so the WASM `solve()`
   exposes scalar outputs only; `dcm[9]`/`quat[4]` are native-C++ only.
+
+## Web viewer (`web/`)
+
+- **Pure consumer of the WASM.** `app.js` collects slider input into `state`, calls
+  `M.solve(state)`, and renders cards + 3D. Never put flight math here — fix it in the
+  C++ core and rebuild.
+- **`web/flightdyn.{js,wasm}` are committed build artifacts.** After any change to the
+  C++ core or `bindings/`, regenerate them with `./build_wasm.sh` (needs emsdk) or the
+  viewer runs stale physics.
+- **Must be served over HTTP** (`python3 -m http.server` from `web/`); WASM `fetch`
+  fails under `file://`. Built as an ES6 module; three.js is **vendored** in
+  `web/vendor/` and resolved via the `<script type="importmap">` in `index.html`.
+- **Coordinate mapping (NED → three.js y-up).** `makeQMap()` builds the change-of-basis
+  quaternion: NED North→+x, East→+z, Down→−y. Attitude from the solver (`o.qw/qx/qy/qz`)
+  is applied as a similarity transform `qMap · qNED · qMap⁻¹` so a body-frame quaternion
+  drives the y-up scene. Touch this only if you understand both frames.
 
 ## Requirements-first workflow
 

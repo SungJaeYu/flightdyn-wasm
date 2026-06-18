@@ -1,61 +1,176 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>flightdyn — 3D flight viewer</title>
-<style>
-  :root{
-    --base:#0B0F12; --panel:#11181D; --line:#1d2a31; --ink:#cfe3e7; --dim:#7e949b;
-    --cyan:#3FC8D4; --amber:#F0A93B; --gs:#52e08a;
-    --roll:#ff5c6a; --pitch:#52e08a; --yaw:#5aa9ff;
-  }
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--base);color:var(--ink);
-    font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-size:13px}
-  #stage{position:relative;height:64vh;min-height:360px;border-bottom:1px solid var(--line)}
-  #stage canvas{display:block;width:100%;height:100%}
-  #loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-    background:var(--base);color:var(--dim);letter-spacing:.18em;z-index:5}
-  .badge{position:absolute;left:12px;bottom:10px;color:var(--dim);
-    letter-spacing:.16em;font-size:11px;border:1px solid var(--line);padding:4px 8px;background:var(--panel)}
-  #stageTitle{position:absolute;left:12px;top:10px;color:var(--ink);letter-spacing:.18em;font-size:12px}
-  #ui{padding:14px;max-width:1100px;margin:0 auto}
-  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-  .card{border:1px solid var(--line);background:var(--panel);padding:12px}
-  .card h3{margin:0 0 8px;color:var(--cyan);font-size:11px;letter-spacing:.18em;font-weight:600}
-  .row{display:flex;justify-content:space-between;padding:3px 0;color:var(--ink)}
-  .row .k{color:var(--dim);letter-spacing:.08em}
-  .warn{color:var(--amber)}
-  @media (max-width:820px){ .grid{grid-template-columns:repeat(2,1fr)} }
-  @media (max-width:520px){ .grid{grid-template-columns:1fr} }
-  #inset{position:absolute;right:10px;top:10px;width:150px;height:150px;
-    background:rgba(17,24,29,.82);border:1px solid var(--line)}
-  @media (max-width:560px){ #inset{display:none} }
-  #controls{margin-top:14px;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-  .group{border:1px solid var(--line);background:var(--panel);padding:12px}
-  .group h3{margin:0 0 10px;color:var(--cyan);font-size:11px;letter-spacing:.18em}
-  .ctl{margin:8px 0}
-  .ctl label{display:flex;justify-content:space-between;color:var(--dim);letter-spacing:.08em;font-size:11px}
-  .ctl input[type=range]{width:100%;accent-color:var(--cyan)}
-  @media (max-width:820px){ #controls{grid-template-columns:1fr} }
-</style>
-</head>
-<body>
-  <section id="stage">
-    <div id="loading">LOADING WASM…</div>
-    <div id="stageTitle">FLIGHTDYN · ATTITUDE & VELOCITY</div>
-    <div class="badge">PHYSICS: C++/WASM</div>
-    <canvas id="inset" width="150" height="150"></canvas>
-  </section>
-  <main id="ui">
-    <section id="cards" class="grid"></section>
-    <section id="controls"></section>
-  </main>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>flightdyn — 3D flight viewer</title>
+    <style>
+      :root {
+        --base: #0b0f12;
+        --panel: #11181d;
+        --line: #1d2a31;
+        --ink: #cfe3e7;
+        --dim: #7e949b;
+        --cyan: #3fc8d4;
+        --amber: #f0a93b;
+        --gs: #52e08a;
+        --roll: #ff5c6a;
+        --pitch: #52e08a;
+        --yaw: #5aa9ff;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--base);
+        color: var(--ink);
+        font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+        font-size: 13px;
+      }
+      #stage {
+        position: relative;
+        height: 64vh;
+        min-height: 360px;
+        border-bottom: 1px solid var(--line);
+      }
+      /* index.html 내 CSS 선택자를 다시 원래대로 깨끗하게 원복하여 브라우저 오작동을 차단합니다. */
+      #stage canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      #loading {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: var(--base);
+        color: var(--dim);
+        letter-spacing: 0.18em;
+        z-index: 5;
+      }
+      .badge {
+        position: absolute;
+        left: 12px;
+        bottom: 10px;
+        color: var(--dim);
+        letter-spacing: 0.16em;
+        font-size: 11px;
+        border: 1px solid var(--line);
+        padding: 4px 8px;
+        background: var(--panel);
+      }
+      #stageTitle {
+        position: absolute;
+        left: 12px;
+        top: 10px;
+        color: var(--ink);
+        letter-spacing: 0.18em;
+        font-size: 12px;
+      }
+      #ui {
+        padding: 14px;
+        max-width: 1100px;
+        margin: 0 auto;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+      }
+      .card {
+        border: 1px solid var(--line);
+        background: var(--panel);
+        padding: 12px;
+      }
+      .card h3 {
+        margin: 0 0 8px;
+        color: var(--cyan);
+        font-size: 11px;
+        letter-spacing: 0.18em;
+        font-weight: 600;
+      }
+      .row {
+        display: flex;
+        justify-content: space-between;
+        padding: 3px 0;
+        color: var(--ink);
+      }
+      .row .k {
+        color: var(--dim);
+        letter-spacing: 0.08em;
+      }
+      .warn {
+        color: var(--amber);
+      }
+      @media (max-width: 820px) {
+        .grid {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+      @media (max-width: 520px) {
+        .grid {
+          grid-template-columns: 1fr;
+        }
+      }
 
-  <script type="importmap">
-  { "imports": { "three": "./vendor/three.module.js" } }
-  </script>
-  <script type="module" src="./app.js"></script>
-</body>
+      /* #inset 스타일 제거됨 */
+
+      #controls {
+        margin-top: 14px;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+      }
+      .group {
+        border: 1px solid var(--line);
+        background: var(--panel);
+        padding: 12px;
+      }
+      .group h3 {
+        margin: 0 0 10px;
+        color: var(--cyan);
+        font-size: 11px;
+        letter-spacing: 0.18em;
+      }
+      .ctl {
+        margin: 8px 0;
+      }
+      .ctl label {
+        display: flex;
+        justify-content: space-between;
+        color: var(--dim);
+        letter-spacing: 0.08em;
+        font-size: 11px;
+      }
+      .ctl input[type="range"] {
+        width: 100%;
+        accent-color: var(--cyan);
+      }
+      @media (max-width: 820px) {
+        #controls {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <section id="stage">
+      <div id="loading">LOADING WASM…</div>
+      <div id="stageTitle">FLIGHTDYN · ATTITUDE & VELOCITY</div>
+      <div class="badge">PHYSICS: C++/WASM</div>
+      <!-- #inset 캔버스 제거됨 -->
+    </section>
+    <main id="ui">
+      <section id="cards" class="grid"></section>
+      <section id="controls"></section>
+    </main>
+
+    <script type="importmap">
+      { "imports": { "three": "./vendor/three.module.js" } }
+    </script>
+    <script type="module" src="./app.js"></script>
+  </body>
 </html>

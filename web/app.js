@@ -1,257 +1,457 @@
-import createFlightDyn from './flightdyn.js';
-import * as THREE from 'three';
-import { OrbitControls } from './vendor/OrbitControls.js';
+import createFlightDyn from "./flightdyn.js";
+import * as THREE from "three";
+import { OrbitControls } from "./vendor/OrbitControls.js";
 
-const C = { cyan:0x3FC8D4, amber:0xF0A93B, gs:0x52e08a, roll:0xff5c6a, pitch:0x52e08a, yaw:0x5aa9ff, dim:0x7e949b };
+const C = {
+  cyan: 0x3fc8d4,
+  amber: 0xf0a93b,
+  gs: 0x52e08a,
+  roll: 0xff5c6a,
+  pitch: 0x2ecc71,
+  yaw: 0x5aa9ff,
+  dim: 0x7e949b,
+};
 let renderer, scene, camera, controls, aircraft, qMap;
-let vecTAS, vecW, vecGS;   // ArrowHelpers, rebuilt each update
+let vecTAS, vecW, vecGS;
+let lblTAS, lblW, lblGS;
 
-const loadingEl = document.getElementById('loading');
+const loadingEl = document.getElementById("loading");
 
-let M = null;          // the WASM module
-let ready = false;     // gate: block solve() until true
+let M = null;
+let ready = false;
 
 const state = {
-  pressure_altitude_ft: 35000, cas_kt: 272, delta_isa_c: 0,
-  heading_deg: 90, roll_deg: 0, pitch_deg: 2,
-  wind_from_deg: 270, wind_speed_kt: 50,
+  pressure_altitude_ft: 35000,
+  cas_kt: 272,
+  delta_isa_c: 0,
+  heading_deg: 90,
+  roll_deg: 0,
+  pitch_deg: 2,
+  wind_from_deg: 270,
+  wind_speed_kt: 50,
 };
 
 function runSolve() {
-  if (!ready) return null;            // gate
-  return M.solve(state);              // one solve per call; never in rAF
+  if (!ready) return null;
+  return M.solve(state);
 }
 
 const fmt = (v, d = 1) => Number(v).toFixed(d);
 
 function renderCards(o) {
-  const cards = document.getElementById('cards');
+  const cards = document.getElementById("cards");
   const supersonic = o.mach >= 1;
   cards.innerHTML = `
     <div class="card"><h3>ATMOSPHERE</h3>
-      ${row('TEMP', fmt(o.temperature_c) + ' °C')}
-      ${row('PRESS', fmt(o.pressure_pa, 0) + ' Pa')}
-      ${row('DENSITY', fmt(o.density_kgm3, 3) + ' kg/m³')}
-      ${row('DENS ALT', fmt(o.density_altitude_ft, 0) + ' ft')}
-      ${row('SOUND', fmt(o.speed_of_sound_kt) + ' kt')}
-      ${row('SIGMA', fmt(o.sigma, 3))}
+      ${row("TEMP", fmt(o.temperature_c) + " °C")}
+      ${row("PRESS", fmt(o.pressure_pa, 0) + " Pa")}
+      ${row("DENSITY", fmt(o.density_kgm3, 3) + " kg/m³")}
+      ${row("DENS ALT", fmt(o.density_altitude_ft, 0) + " ft")}
+      ${row("SOUND", fmt(o.speed_of_sound_kt) + " kt")}
+      ${row("SIGMA", fmt(o.sigma, 3))}
     </div>
     <div class="card"><h3>SPEEDS</h3>
-      ${row('CAS', fmt(state.cas_kt) + ' kt')}
-      ${row('EAS', fmt(o.eas_kt) + ' kt')}
-      ${row('TAS', fmt(o.tas_kt) + ' kt')}
-      ${row('MACH', fmt(o.mach, 3), supersonic ? '⚠' : '')}
-      ${row('COMP CORR', fmt(o.compressibility_correction_kt) + ' kt')}
+      ${row("CAS", fmt(state.cas_kt) + " kt")}
+      ${row("EAS", fmt(o.eas_kt) + " kt")}
+      ${row("TAS", fmt(o.tas_kt) + " kt")}
+      ${row("MACH", fmt(o.mach, 3), supersonic ? "⚠" : "")}
+      ${row("COMP CORR", fmt(o.compressibility_correction_kt) + " kt")}
     </div>
     <div class="card"><h3>FLIGHT PATH</h3>
-      ${row('GS', fmt(o.ground_speed_kt) + ' kt')}
-      ${row('TRACK', fmt(o.track_deg) + ' °')}
-      ${row('DRIFT', fmt(o.drift_deg) + ' °')}
-      ${row('VS', fmt(o.vertical_speed_fpm, 0) + ' fpm')}
-      ${row('FPA', fmt(o.fpa_deg) + ' °')}
-      ${row('HEADWIND', fmt(o.headwind_kt) + ' kt')}
-      ${row('CROSSWIND', fmt(o.crosswind_kt) + ' kt')}
+      ${row("GS", fmt(o.ground_speed_kt) + " kt")}
+      ${row("TRACK", fmt(o.track_deg) + " °")}
+      ${row("DRIFT", fmt(o.drift_deg) + " °")}
+      ${row("VS", fmt(o.vertical_speed_fpm, 0) + " fpm")}
+      ${row("FPA", fmt(o.fpa_deg) + " °")}
+      ${row("HEADWIND", fmt(o.headwind_kt) + " kt")}
+      ${row("CROSSWIND", fmt(o.crosswind_kt) + " kt")}
     </div>`;
 }
 
-function row(k, v, badge = '') {
-  return `<div class="row${badge ? ' warn' : ''}"><span class="k">${k}</span><span>${v} ${badge}</span></div>`;
+function row(k, v, badge = "") {
+  return `<div class="row${badge ? " warn" : ""}"><span class="k">${k}</span><span>${v} ${badge}</span></div>`;
 }
 
-// Fixed NED->viewer-basis map: N->+X, E->+Z, D->-Y.
 function makeQMap() {
   const m = new THREE.Matrix4().makeBasis(
-    new THREE.Vector3(1, 0, 0),   // N
-    new THREE.Vector3(0, 0, 1),   // E
-    new THREE.Vector3(0, -1, 0),  // D
+    new THREE.Vector3(1, 0, 0),
+    new THREE.Vector3(0, 0, 1),
+    new THREE.Vector3(0, -1, 0),
   );
   return new THREE.Quaternion().setFromRotationMatrix(m);
 }
 
 function axis(dir, color, len = 2.4) {
-  return new THREE.ArrowHelper(dir.clone().normalize(), new THREE.Vector3(), len, color, 0.4, 0.22);
+  return new THREE.ArrowHelper(
+    dir.clone().normalize(),
+    new THREE.Vector3(),
+    len,
+    color,
+    0.4,
+    0.22,
+  );
+}
+
+function makeTextSprite(message, colorStr) {
+  const canvas = document.createElement("canvas");
+  const size = 128;
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext("2d");
+
+  ctx.font = "Bold 36px ui-monospace, monospace";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = colorStr;
+  ctx.fillText(message, size / 2, size / 2);
+
+  const texture = new THREE.CanvasTexture(canvas);
+  const material = new THREE.SpriteMaterial({
+    map: texture,
+    transparent: true,
+  });
+  const sprite = new THREE.Sprite(material);
+  sprite.scale.set(0.7, 0.7, 1);
+  return sprite;
+}
+
+// A tapered, swept lifting surface (wing / stabilizer / fin), built in the
+// model frame: +x forward, +z right (span), +y up. Returns a right-side
+// half-surface rooted at the centerline and extending toward +z.
+function makeSurface(rootChord, tipChord, span, sweep, thickness, material) {
+  const shape = new THREE.Shape();
+  shape.moveTo(rootChord / 2, 0); // root leading edge
+  shape.lineTo(rootChord / 2 - sweep, span); // tip leading edge
+  shape.lineTo(rootChord / 2 - sweep - tipChord, span); // tip trailing edge
+  shape.lineTo(-rootChord / 2, 0); // root trailing edge
+  shape.lineTo(rootChord / 2, 0);
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: thickness,
+    bevelEnabled: false,
+    steps: 1,
+  });
+  geo.translate(0, 0, -thickness / 2); // center thickness on the plane
+  geo.rotateX(Math.PI / 2); // span -> +z, thickness -> y
+  return new THREE.Mesh(geo, material);
+}
+
+// Stylized airliner in the model frame (+x nose, +z right wing, +y up).
+function makeAircraft() {
+  const g = new THREE.Group();
+  const skin = new THREE.MeshStandardMaterial({
+    color: 0xdfe9ec,
+    metalness: 0.45,
+    roughness: 0.4,
+  });
+  const panel = new THREE.MeshStandardMaterial({
+    color: 0x9fb6bd,
+    metalness: 0.35,
+    roughness: 0.5,
+    side: THREE.DoubleSide,
+  });
+  const accent = new THREE.MeshStandardMaterial({
+    color: 0x3fc8d4,
+    metalness: 0.3,
+    roughness: 0.45,
+  });
+  const dark = new THREE.MeshStandardMaterial({
+    color: 0x2a3338,
+    metalness: 0.2,
+    roughness: 0.7,
+  });
+
+  // Fuselage: capsule along x, with a pointed nose cone.
+  const fuse = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 1.7, 8, 18), skin);
+  fuse.rotation.z = Math.PI / 2;
+  g.add(fuse);
+
+  const nose = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.5, 18), skin);
+  nose.rotation.z = -Math.PI / 2;
+  nose.position.x = 1.2;
+  g.add(nose);
+
+  // Cyan cheatline along the fuselage side for a bit of styling.
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.05, 0.02), accent);
+  stripe.position.set(0.05, 0.04, 0.17);
+  const stripe2 = stripe.clone();
+  stripe2.position.z = -0.17;
+  g.add(stripe, stripe2);
+
+  // Main wings: swept, tapered, with a little dihedral.
+  const dihedral = 0.1;
+  const wR = makeSurface(0.62, 0.24, 1.15, 0.55, 0.045, panel);
+  wR.position.x = 0.05;
+  wR.rotation.x = -dihedral; // lift the +z (right) tip
+  const wL = makeSurface(0.62, 0.24, 1.15, 0.55, 0.045, panel);
+  wL.position.x = 0.05;
+  wL.scale.z = -1;
+  wL.rotation.x = dihedral;
+  g.add(wR, wL);
+
+  // Horizontal stabilizer (tail).
+  const hR = makeSurface(0.34, 0.14, 0.5, 0.28, 0.035, panel);
+  hR.position.x = -0.82;
+  const hL = hR.clone();
+  hL.scale.z = -1;
+  g.add(hR, hL);
+
+  // Vertical fin: a half-surface stood up onto +y.
+  const fin = makeSurface(0.46, 0.18, 0.58, 0.42, 0.04, panel);
+  fin.position.x = -0.78;
+  fin.rotation.x = -Math.PI / 2; // span +z -> +y (up)
+  g.add(fin);
+
+  // Underwing engine nacelles.
+  for (const z of [0.62, -0.62]) {
+    const nacelle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.1, 0.1, 0.42, 16),
+      skin,
+    );
+    nacelle.rotation.z = Math.PI / 2;
+    nacelle.position.set(0.12, -0.14, z);
+    const intake = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.1, 0.1, 0.04, 16),
+      dark,
+    );
+    intake.rotation.z = Math.PI / 2;
+    intake.position.set(0.33, -0.14, z);
+    g.add(nacelle, intake);
+  }
+
+  return g;
 }
 
 function buildScene() {
-  const stage = document.getElementById('stage');
+  const stage = document.getElementById("stage");
   renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.setSize(stage.clientWidth, stage.clientHeight);
-  renderer.setClearColor(0x0B0F12, 1);
+  renderer.setClearColor(0x0b0f12, 1);
   stage.appendChild(renderer.domElement);
 
   scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(50, stage.clientWidth / stage.clientHeight, 0.1, 100);
-  camera.position.set(6, 4, 6);
+  camera = new THREE.PerspectiveCamera(
+    50,
+    stage.clientWidth / stage.clientHeight,
+    0.1,
+    100,
+  );
+
+  // Pulled back so the velocity vectors don't appear to jut toward the lens.
+  camera.position.set(8, 5, 8);
+
   controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.set(0, 0, 0); // pivot on the aircraft (sits at the origin)
   controls.enableDamping = true;
 
   scene.add(new THREE.AmbientLight(0xffffff, 0.7));
-  const dir = new THREE.DirectionalLight(0xffffff, 0.8); dir.position.set(5, 10, 7); scene.add(dir);
+  const dir = new THREE.DirectionalLight(0xffffff, 0.8);
+  dir.position.set(5, 10, 7);
+  scene.add(dir);
 
   qMap = makeQMap();
 
-  // World NED frame (fixed): N amber(+X), E cyan(+Z), D grey(-Y).
-  scene.add(axis(new THREE.Vector3(1, 0, 0), C.amber, 3));
-  scene.add(axis(new THREE.Vector3(0, 0, 1), C.cyan, 3));
-  scene.add(axis(new THREE.Vector3(0, -1, 0), C.dim, 3));
+  // Single North reference axis for orientation.
+  scene.add(axis(new THREE.Vector3(1, 0, 0), 0xffffff, 3));
+  const lblN = makeTextSprite("N", "#ffffff");
+  lblN.position.set(3.4, 0, 0);
+  scene.add(lblN);
 
-  // Aircraft = low-poly jet (cone nose +Xb) + body-axis triad as children.
-  aircraft = new THREE.Group();
-  const body = new THREE.Mesh(
-    new THREE.ConeGeometry(0.35, 1.6, 12).rotateZ(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: 0xcfe3e7, metalness: 0.2, roughness: 0.6 }),
-  );
-  const wing = new THREE.Mesh(
-    new THREE.BoxGeometry(0.5, 0.06, 2.2),
-    new THREE.MeshStandardMaterial({ color: 0x9fb6bd }),
-  );
-  aircraft.add(body, wing);
-  // Body axes FRD: Xb fwd red, Yb right green, Zb down blue (in viewer basis via parent rotation).
-  aircraft.add(axis(new THREE.Vector3(1, 0, 0), C.roll));   // Xb
-  aircraft.add(axis(new THREE.Vector3(0, 0, 1), C.pitch));  // Yb (right = +E = +Z viewer)
-  aircraft.add(axis(new THREE.Vector3(0, -1, 0), C.yaw));   // Zb (down = +D = -Y viewer)
+  aircraft = makeAircraft();
+
+  aircraft.add(axis(new THREE.Vector3(1, 0, 0), C.roll));
+  aircraft.add(axis(new THREE.Vector3(0, 0, 1), C.pitch));
+  aircraft.add(axis(new THREE.Vector3(0, -1, 0), C.yaw));
+
+  const lblXb = makeTextSprite("Xb", "#ff5c6a");
+  lblXb.position.set(2.6, 0, 0);
+  const lblYb = makeTextSprite("Yb", "#2ecc71");
+  lblYb.position.set(0, 0, 2.6);
+  const lblZb = makeTextSprite("Zb", "#5aa9ff");
+  lblZb.position.set(0, -2.6, 0);
+  aircraft.add(lblXb, lblYb, lblZb);
+
   scene.add(aircraft);
 
-  window.addEventListener('resize', onResize);
+  lblTAS = makeTextSprite("TAS", "#3FC8D4");
+  lblW = makeTextSprite("WIND", "#F0A93B");
+  lblGS = makeTextSprite("GS", "#52e08a");
+  scene.add(lblTAS, lblW, lblGS);
+  window.addEventListener("resize", onResize);
   renderLoop();
 }
 
 function onResize() {
-  const stage = document.getElementById('stage');
+  const stage = document.getElementById("stage");
   if (!renderer) return;
   renderer.setSize(stage.clientWidth, stage.clientHeight);
   camera.aspect = stage.clientWidth / stage.clientHeight;
   camera.updateProjectionMatrix();
 }
 
-// rAF: render only — NEVER solve here.
 function renderLoop() {
   requestAnimationFrame(renderLoop);
   if (controls) controls.update();
   if (renderer) renderer.render(scene, camera);
 }
 
-// NED unit vector for a compass bearing (deg) in viewer basis (horizontal plane).
 function bearingVec(deg) {
-  const r = deg * Math.PI / 180;
-  // N=+X, E=+Z: x=cos(b), z=sin(b)
+  const r = (deg * Math.PI) / 180;
   return new THREE.Vector3(Math.cos(r), 0, Math.sin(r));
 }
 
-function setArrow(prev, dir, color, len) {
+function setArrow(prev, origin, dir, color, len) {
   if (prev) scene.remove(prev);
-  const a = new THREE.ArrowHelper(dir.clone().normalize(), new THREE.Vector3(), Math.max(len, 0.001), color, 0.45, 0.25);
+  const a = new THREE.ArrowHelper(
+    dir.clone().normalize(),
+    origin,
+    Math.max(len, 0.001),
+    color,
+    0.45,
+    0.25,
+  );
   scene.add(a);
   return a;
 }
 
 function updateScene(o) {
   if (!aircraft) return;
-  // Attitude: NED quaternion -> viewer basis via qMap conjugation.
-  const qNED = new THREE.Quaternion(o.qx, o.qy, o.qz, o.qw); // three: (x,y,z,w)
+  const qNED = new THREE.Quaternion(o.qx, o.qy, o.qz, o.qw);
   aircraft.quaternion.copy(qMap).multiply(qNED).multiply(qMap.clone().invert());
 
-  // Velocity vectors scaled to a readable range (knots/120).
-  const S = 1 / 120;
-  // TAS along nose (body +Xb after attitude); tilt by FPA in vertical plane along heading.
-  const fpa = o.fpa_deg * Math.PI / 180;
+  // Knots -> scene units.
+  const S = 1 / 200;
+  const fpa = (o.fpa_deg * Math.PI) / 180;
   const hdg = bearingVec(state.heading_deg);
-  const tasDir = new THREE.Vector3(hdg.x * Math.cos(fpa), -Math.sin(fpa), hdg.z * Math.cos(fpa)); // up = -Y
-  vecTAS = setArrow(vecTAS, tasDir, C.cyan, o.tas_kt * S);
-  // Wind: horizontal, blowing TO (from + 180). wind_speed_kt is a solve INPUT,
-  // not an output field — read it from state; setArrow guards the zero case.
+
+  // Shared origin for the wind-triangle vectors, below the aircraft.
+  const triangleOrigin = new THREE.Vector3(0, -1.0, 0);
+
+  const tasVec = new THREE.Vector3(
+    hdg.x * Math.cos(fpa),
+    Math.sin(fpa),
+    hdg.z * Math.cos(fpa),
+  ).multiplyScalar(o.tas_kt * S);
+
   const windTo = bearingVec((state.wind_from_deg + 180) % 360);
-  vecW = setArrow(vecW, windTo, C.amber, state.wind_speed_kt * S);
-  // GS: horizontal along track.
-  vecGS = setArrow(vecGS, bearingVec(o.track_deg), C.gs, o.ground_speed_kt * S);
+  const wVec = windTo.clone().multiplyScalar(state.wind_speed_kt * S);
+
+  const gsVec = new THREE.Vector3().addVectors(tasVec, wVec);
+
+  vecTAS = setArrow(
+    vecTAS,
+    triangleOrigin,
+    tasVec.clone().normalize(),
+    C.cyan,
+    tasVec.length(),
+  );
+  vecW = setArrow(
+    vecW,
+    triangleOrigin.clone().add(tasVec),
+    windTo,
+    C.amber,
+    wVec.length(),
+  );
+
+  const gsLen = gsVec.length();
+  const gsDir =
+    gsLen > 0.001 ? gsVec.clone().normalize() : new THREE.Vector3(1, 0, 0);
+
+  vecGS = setArrow(vecGS, triangleOrigin, gsDir, C.gs, gsLen);
+
+  lblTAS.position
+    .copy(triangleOrigin)
+    .addScaledVector(tasVec, 0.5)
+    .add(new THREE.Vector3(0, 0.25, 0));
+
+  if (state.wind_speed_kt < 2) {
+    lblW.visible = false;
+  } else {
+    lblW.visible = true;
+    lblW.position
+      .copy(triangleOrigin)
+      .add(tasVec)
+      .addScaledVector(wVec, 0.5)
+      .add(new THREE.Vector3(0, 0.25, 0));
+  }
+
+  lblGS.position
+    .copy(triangleOrigin)
+    .addScaledVector(gsVec, 0.5)
+    .add(new THREE.Vector3(0, -0.3, 0));
 }
 
 const CONTROLS = [
-  ['Attitude', [
-    ['roll_deg', 'ROLL', -180, 180, 1], ['pitch_deg', 'PITCH', -90, 90, 1], ['heading_deg', 'YAW/HDG', 0, 359, 1],
-  ]],
-  ['Airspeed & Atmosphere', [
-    ['cas_kt', 'CAS', 60, 400, 1], ['pressure_altitude_ft', 'ALT', 0, 45000, 100], ['delta_isa_c', 'ISA DEV', -30, 30, 1],
-  ]],
-  ['Wind', [
-    ['wind_from_deg', 'WIND FROM', 0, 359, 1], ['wind_speed_kt', 'WIND SPEED', 0, 120, 1],
-  ]],
+  [
+    "Attitude",
+    [
+      ["roll_deg", "ROLL", -180, 180, 1],
+      ["pitch_deg", "PITCH", -90, 90, 1],
+      ["heading_deg", "YAW/HDG", 0, 359, 1],
+    ],
+  ],
+  [
+    "Airspeed & Atmosphere",
+    [
+      ["cas_kt", "CAS", 60, 400, 1],
+      ["pressure_altitude_ft", "ALT", 0, 45000, 100],
+      ["delta_isa_c", "ISA DEV", -30, 30, 1],
+    ],
+  ],
+  [
+    "Wind",
+    [
+      ["wind_from_deg", "WIND FROM", 0, 359, 1],
+      ["wind_speed_kt", "WIND SPEED", 0, 120, 1],
+    ],
+  ],
 ];
 
 function buildControls() {
-  const root = document.getElementById('controls');
-  root.innerHTML = CONTROLS.map(([title, items]) => `
+  const root = document.getElementById("controls");
+  root.innerHTML = CONTROLS.map(
+    ([title, items]) => `
     <div class="group"><h3>${title.toUpperCase()}</h3>
-      ${items.map(([key, label, min, max, step]) => `
+      ${items
+        .map(
+          ([key, label, min, max, step]) => `
         <div class="ctl">
           <label>${label}<span id="v_${key}">${state[key]}</span></label>
           <input type="range" id="c_${key}" min="${min}" max="${max}" step="${step}" value="${state[key]}">
-        </div>`).join('')}
-    </div>`).join('');
+        </div>`,
+        )
+        .join("")}
+    </div>`,
+  ).join("");
 
   CONTROLS.flatMap(([, items]) => items).forEach(([key]) => {
-    const input = document.getElementById('c_' + key);
-    input.addEventListener('input', () => {
+    const input = document.getElementById("c_" + key);
+    input.addEventListener("input", () => {
       state[key] = Number(input.value);
-      document.getElementById('v_' + key).textContent = input.value;
-      update();   // one solve per input event
+      document.getElementById("v_" + key).textContent = input.value;
+      update();
     });
   });
-}
-
-// North-up 2D wind triangle: heading air vector + wind vector = ground vector.
-function drawInset(o) {
-  const cv = document.getElementById('inset');
-  const ctx = cv.getContext('2d');
-  const w = cv.width, h = cv.height, cx = w / 2, cy = h / 2;
-  ctx.clearRect(0, 0, w, h);
-  const maxKt = Math.max(o.tas_kt, o.ground_speed_kt, 1);
-  const sc = (Math.min(w, h) * 0.42) / maxKt;
-  // bearing(deg) -> screen vector (north up, east right, y down)
-  const pt = (deg, kt) => {
-    const r = (deg - 90) * Math.PI / 180; // 0deg = up
-    return [cx + Math.cos(r) * kt * sc, cy + Math.sin(r) * kt * sc];
-  };
-  const line = (x0, y0, x1, y1, col) => {
-    ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath();
-    ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-  };
-  // air vector (TAS along heading) from origin
-  const [ax, ay] = pt(state.heading_deg, o.tas_kt);
-  line(cx, cy, ax, ay, '#3FC8D4');
-  // wind vector (blowing TO) appended at air-vector tip
-  const wr = ((state.wind_from_deg + 180) % 360 - 90) * Math.PI / 180;
-  const wx = ax + Math.cos(wr) * state.wind_speed_kt * sc;
-  const wy = ay + Math.sin(wr) * state.wind_speed_kt * sc;
-  line(ax, ay, wx, wy, '#F0A93B');
-  // ground vector (origin -> track tip)
-  const [gx, gy] = pt(o.track_deg, o.ground_speed_kt);
-  line(cx, cy, gx, gy, '#52e08a');
-  // N label
-  ctx.fillStyle = '#7e949b'; ctx.font = '10px ui-monospace'; ctx.fillText('N', cx - 3, 12);
 }
 
 async function init() {
   M = await createFlightDyn();
   ready = true;
-  loadingEl.style.display = 'none';
-  console.log('ready');
+  loadingEl.style.display = "none";
+  console.log("ready");
   buildScene();
   buildControls();
   update();
 }
 
-// Single update path: solve once, then refresh all views.
 function update() {
   const o = runSolve();
   if (!o) return;
   renderCards(o);
   updateScene(o);
-  drawInset(o);
 }
 
-init().catch(err => {
-  loadingEl.textContent = 'WASM LOAD FAILED';
+init().catch((err) => {
+  loadingEl.textContent = "WASM LOAD FAILED";
   console.error(err);
 });
