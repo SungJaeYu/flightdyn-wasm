@@ -167,6 +167,39 @@ function updateScene(o) {
   vecGS = setArrow(vecGS, bearingVec(o.track_deg), C.gs, o.ground_speed_kt * S);
 }
 
+const CONTROLS = [
+  ['Attitude', [
+    ['roll_deg', 'ROLL', -180, 180, 1], ['pitch_deg', 'PITCH', -90, 90, 1], ['heading_deg', 'YAW/HDG', 0, 359, 1],
+  ]],
+  ['Airspeed & Atmosphere', [
+    ['cas_kt', 'CAS', 60, 400, 1], ['pressure_altitude_ft', 'ALT', 0, 45000, 100], ['delta_isa_c', 'ISA DEV', -30, 30, 1],
+  ]],
+  ['Wind', [
+    ['wind_from_deg', 'WIND FROM', 0, 359, 1], ['wind_speed_kt', 'WIND SPEED', 0, 120, 1],
+  ]],
+];
+
+function buildControls() {
+  const root = document.getElementById('controls');
+  root.innerHTML = CONTROLS.map(([title, items]) => `
+    <div class="group"><h3>${title.toUpperCase()}</h3>
+      ${items.map(([key, label, min, max, step]) => `
+        <div class="ctl">
+          <label>${label}<span id="v_${key}">${state[key]}</span></label>
+          <input type="range" id="c_${key}" min="${min}" max="${max}" step="${step}" value="${state[key]}">
+        </div>`).join('')}
+    </div>`).join('');
+
+  CONTROLS.flatMap(([, items]) => items).forEach(([key]) => {
+    const input = document.getElementById('c_' + key);
+    input.addEventListener('input', () => {
+      state[key] = Number(input.value);
+      document.getElementById('v_' + key).textContent = input.value;
+      update();   // one solve per input event
+    });
+  });
+}
+
 // North-up 2D wind triangle: heading air vector + wind vector = ground vector.
 function drawInset(o) {
   const cv = document.getElementById('inset');
@@ -205,6 +238,7 @@ async function init() {
   loadingEl.style.display = 'none';
   console.log('ready');
   buildScene();
+  buildControls();
   update();
 }
 
