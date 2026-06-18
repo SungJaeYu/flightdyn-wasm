@@ -167,6 +167,38 @@ function updateScene(o) {
   vecGS = setArrow(vecGS, bearingVec(o.track_deg), C.gs, o.ground_speed_kt * S);
 }
 
+// North-up 2D wind triangle: heading air vector + wind vector = ground vector.
+function drawInset(o) {
+  const cv = document.getElementById('inset');
+  const ctx = cv.getContext('2d');
+  const w = cv.width, h = cv.height, cx = w / 2, cy = h / 2;
+  ctx.clearRect(0, 0, w, h);
+  const maxKt = Math.max(o.tas_kt, o.ground_speed_kt, 1);
+  const sc = (Math.min(w, h) * 0.42) / maxKt;
+  // bearing(deg) -> screen vector (north up, east right, y down)
+  const pt = (deg, kt) => {
+    const r = (deg - 90) * Math.PI / 180; // 0deg = up
+    return [cx + Math.cos(r) * kt * sc, cy + Math.sin(r) * kt * sc];
+  };
+  const line = (x0, y0, x1, y1, col) => {
+    ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath();
+    ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  };
+  // air vector (TAS along heading) from origin
+  const [ax, ay] = pt(state.heading_deg, o.tas_kt);
+  line(cx, cy, ax, ay, '#3FC8D4');
+  // wind vector (blowing TO) appended at air-vector tip
+  const wr = ((state.wind_from_deg + 180) % 360 - 90) * Math.PI / 180;
+  const wx = ax + Math.cos(wr) * state.wind_speed_kt * sc;
+  const wy = ay + Math.sin(wr) * state.wind_speed_kt * sc;
+  line(ax, ay, wx, wy, '#F0A93B');
+  // ground vector (origin -> track tip)
+  const [gx, gy] = pt(o.track_deg, o.ground_speed_kt);
+  line(cx, cy, gx, gy, '#52e08a');
+  // N label
+  ctx.fillStyle = '#7e949b'; ctx.font = '10px ui-monospace'; ctx.fillText('N', cx - 3, 12);
+}
+
 async function init() {
   M = await createFlightDyn();
   ready = true;
@@ -182,6 +214,7 @@ function update() {
   if (!o) return;
   renderCards(o);
   updateScene(o);
+  drawInset(o);
 }
 
 init().catch(err => {
