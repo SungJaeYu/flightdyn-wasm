@@ -1,6 +1,6 @@
 build/
 *.o
 *.obj
-web/*.wasm
-web/*.js
+web/flightdyn.wasm
+web/flightdyn.js
 build-cmake/

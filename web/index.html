@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>flightdyn — 3D flight viewer</title>
+<style>
+  :root{
+    --base:#0B0F12; --panel:#11181D; --line:#1d2a31; --ink:#cfe3e7; --dim:#7e949b;
+    --cyan:#3FC8D4; --amber:#F0A93B; --gs:#52e08a;
+    --roll:#ff5c6a; --pitch:#52e08a; --yaw:#5aa9ff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--base);color:var(--ink);
+    font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-size:13px}
+  #stage{position:relative;height:64vh;min-height:360px;border-bottom:1px solid var(--line)}
+  #stage canvas{display:block;width:100%;height:100%}
+  #loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    background:var(--base);color:var(--dim);letter-spacing:.18em;z-index:5}
+  .badge{position:absolute;left:12px;bottom:10px;color:var(--dim);
+    letter-spacing:.16em;font-size:11px;border:1px solid var(--line);padding:4px 8px;background:var(--panel)}
+  #stageTitle{position:absolute;left:12px;top:10px;color:var(--ink);letter-spacing:.18em;font-size:12px}
+</style>
+</head>
+<body>
+  <section id="stage">
+    <div id="loading">LOADING WASM…</div>
+    <div id="stageTitle">FLIGHTDYN · ATTITUDE & VELOCITY</div>
+    <div class="badge">PHYSICS: C++/WASM</div>
+  </section>
+  <main id="ui"></main>
+
+  <script type="importmap">
+  { "imports": { "three": "./vendor/three.module.js" } }
+  </script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
