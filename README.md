@@ -85,8 +85,22 @@ const out = fd.solve({
 console.log(out.mach, out.tas_kt, out.ground_speed_kt);
 ```
 
-> The embind value-objects expose the scalar outputs. The flattened DCM (`dcm[9]`)
-> and quaternion (`quat[4]`) are available via the native C++ `FlightOutputs`.
+> The embind value-objects expose the scalar outputs, including the attitude
+> quaternion as `qw`/`qx`/`qy`/`qz` (embind can't bind raw arrays). The flattened
+> DCM (`dcm[9]`) and the `quat[4]` array form remain native C++ only.
+
+## 3D viewer (local)
+
+The `web/` folder ships a standalone three.js viewer that consumes the WASM
+`solve()`. It must be served over HTTP (WASM fetch fails under `file://`):
+
+```sh
+cd web
+python3 -m http.server 8000
+# open http://localhost:8000/
+```
+
+Physics is entirely WASM; the page only collects slider input and renders.
 
 ## Library use
 
