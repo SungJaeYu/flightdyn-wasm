@@ -138,6 +138,10 @@ function makeSurface(rootChord, tipChord, span, sweep, thickness, material) {
 // Stylized airliner in the model frame (+x nose, +z right wing, +y up).
 function makeAircraft() {
   const g = new THREE.Group();
+  // Scale the model up a touch; axes/labels added by the caller stay 1:1.
+  const model = new THREE.Group();
+  model.scale.setScalar(1.25);
+  g.add(model);
   const skin = new THREE.MeshStandardMaterial({
     color: 0xdfe9ec,
     metalness: 0.45,
@@ -163,19 +167,19 @@ function makeAircraft() {
   // Fuselage: capsule along x, with a pointed nose cone.
   const fuse = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 1.7, 8, 18), skin);
   fuse.rotation.z = Math.PI / 2;
-  g.add(fuse);
+  model.add(fuse);
 
   const nose = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.5, 18), skin);
   nose.rotation.z = -Math.PI / 2;
   nose.position.x = 1.2;
-  g.add(nose);
+  model.add(nose);
 
   // Cyan cheatline along the fuselage side for a bit of styling.
   const stripe = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.05, 0.02), accent);
   stripe.position.set(0.05, 0.04, 0.17);
   const stripe2 = stripe.clone();
   stripe2.position.z = -0.17;
-  g.add(stripe, stripe2);
+  model.add(stripe, stripe2);
 
   // Main wings: swept, tapered, with a little dihedral.
   const dihedral = 0.1;
@@ -186,20 +190,20 @@ function makeAircraft() {
   wL.position.x = 0.05;
   wL.scale.z = -1;
   wL.rotation.x = dihedral;
-  g.add(wR, wL);
+  model.add(wR, wL);
 
   // Horizontal stabilizer (tail).
   const hR = makeSurface(0.34, 0.14, 0.5, 0.28, 0.035, panel);
   hR.position.x = -0.82;
   const hL = hR.clone();
   hL.scale.z = -1;
-  g.add(hR, hL);
+  model.add(hR, hL);
 
   // Vertical fin: a half-surface stood up onto +y.
   const fin = makeSurface(0.46, 0.18, 0.58, 0.42, 0.04, panel);
   fin.position.x = -0.78;
   fin.rotation.x = -Math.PI / 2; // span +z -> +y (up)
-  g.add(fin);
+  model.add(fin);
 
   // Underwing engine nacelles.
   for (const z of [0.62, -0.62]) {
@@ -215,7 +219,7 @@ function makeAircraft() {
     );
     intake.rotation.z = Math.PI / 2;
     intake.position.set(0.33, -0.14, z);
-    g.add(nacelle, intake);
+    model.add(nacelle, intake);
   }
 
   return g;
