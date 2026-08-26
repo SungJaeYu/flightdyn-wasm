@@ -5,6 +5,9 @@ atmosphere, subsonic compressible airspeed chain, attitude (Euler 3-2-1 → DCM 
 quaternion), and the wind triangle — plus a WebAssembly module and a
 dependency-free native console example.
 
+> **Project role / development approach**  
+> I defined the scope, requirements, module boundaries, inputs/outputs, and validation criteria. AI coding agents were used extensively during implementation; generated code was reviewed, iterated, and checked against the requirements and test cases. This is a personal engineering project, not production aircraft software.
+
 - **Header-only, zero dependencies, no heap, no exceptions, constexpr-friendly.**
   Portable to bare metal (e.g. STM32).
 - **Strongly-typed units.** `Knots`, `Feet`, `Radians`, `Degrees`, `Celsius` are
@@ -51,15 +54,15 @@ Native validation (warnings-clean, no dependencies):
 
 ```sh
 g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Iinclude examples/validate.cpp -o build/validate
-./build/validate          # -> "0 failures"
+./build/validate
 ```
 
-Full suite via CMake + GoogleTest (downloaded with FetchContent):
+Full suite via CMake + GoogleTest:
 
 ```sh
 cmake -S . -B build-cmake -DCMAKE_BUILD_TYPE=Release
 cmake --build build-cmake -j
-ctest --test-dir build-cmake --output-on-failure   # -> 21/21 pass
+ctest --test-dir build-cmake --output-on-failure
 ```
 
 ## WebAssembly
@@ -69,7 +72,7 @@ Requires the Emscripten SDK active in your shell:
 ```sh
 git clone https://github.com/emscripten-core/emsdk && cd emsdk
 ./emsdk install latest && ./emsdk activate latest && source ./emsdk_env.sh
-cd /path/to/flightdyn && ./build_wasm.sh        # -> web/flightdyn.js + web/flightdyn.wasm
+cd /path/to/flightdyn && ./build_wasm.sh
 ```
 
 Use from JavaScript (ES6 module):
@@ -85,22 +88,17 @@ const out = fd.solve({
 console.log(out.mach, out.tas_kt, out.ground_speed_kt);
 ```
 
-> The embind value-objects expose the scalar outputs, including the attitude
-> quaternion as `qw`/`qx`/`qy`/`qz` (embind can't bind raw arrays). The flattened
-> DCM (`dcm[9]`) and the `quat[4]` array form remain native C++ only.
-
 ## 3D viewer (local)
 
 The `web/` folder ships a standalone three.js viewer that consumes the WASM
-`solve()`. It must be served over HTTP (WASM fetch fails under `file://`):
+`solve()`. It must be served over HTTP:
 
 ```sh
 cd web
 python3 -m http.server 8000
-# open http://localhost:8000/
 ```
 
-Physics is entirely WASM; the page only collects slider input and renders.
+Physics is calculated in the WASM core; the page collects input and renders the result.
 
 ## Library use
 
@@ -112,7 +110,7 @@ using namespace fd::literals;
 FlightInputs in;
 in.pressure_altitude_ft = 35000;
 in.cas_kt = 272;
-FlightOutputs out = solve(in);   // out.mach ≈ 0.80, out.tas_kt ≈ 461
+FlightOutputs out = solve(in);
 ```
 
 Individual modules are usable standalone, e.g. `airspeed::solve(272.0_kt,
