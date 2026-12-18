@@ -1,9 +1,10 @@
-# flightdyn
+# Flight dynamics calculator
 
-Header-only C++17 flight-dynamics core: strongly-typed units, ISA standard
-atmosphere, subsonic compressible airspeed chain, attitude (Euler 3-2-1 → DCM →
-quaternion), and the wind triangle — plus a WebAssembly module and a
-dependency-free native console example.
+[Open the 3D viewer](https://sungjae-blog.vercel.app/flightdyn/) · [Build and test](#build--test) · [C++ example](#library-use)
+
+Hold calibrated airspeed constant and increase altitude. In the subsonic model, true airspeed rises as the air becomes less dense. Next, keep heading and true airspeed fixed and add a crosswind. Compare the heading with the resulting ground track.
+
+The header-only C++17 library computes standard atmosphere properties, airspeed conversions, attitude and the wind triangle. Use the native console example without a browser or build the WebAssembly module for the viewer.
 
 > **Project role / development approach**  
 > I defined the scope, requirements, module boundaries, inputs/outputs, and validation criteria. AI coding agents were used extensively during implementation; generated code was reviewed, iterated, and checked against the requirements and test cases. This is a personal engineering project, not production aircraft software.
